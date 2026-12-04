@@ -1,6 +1,6 @@
 // 积分规则（只读，由 rules.js 与 milestones-config.js 生成）
 import { esc } from './dom.js';
-import { TASKS, AUTO_BONUS, DEDUCTIONS, MANUAL_DEDUCTIONS, STREAKS } from '../rules.js';
+import { TASKS, AUTO_BONUS, DEDUCTIONS, MANUAL_DEDUCTIONS, STREAKS, taskPointsText } from '../rules.js';
 import { SCORE_MILESTONES, ABSTINENCE_MILESTONES, scoreLine2, abstinenceLine2 } from '../milestones-config.js';
 
 const tbl = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>${rows.map((r) => `<tr>${r.map((c, i) => `<td class="${i === r.length - 1 && /^[+-]?\d/.test(String(c)) ? 'n' : ''}">${c}</td>`).join('')}</tr>`).join('')}</table>`;
@@ -8,7 +8,9 @@ const tbl = (head, rows) => `<table><tr>${head.map((h) => `<th>${h}</th>`).join(
 export function render(el) {
   const streakRows = Object.values(STREAKS).flatMap((s) => Object.entries(s.rewards).map(([d, p]) => [esc(s.label), `连续 ${d} 天`, '+' + p]));
   el.innerHTML = `<div class="prose">
-  <div class="card"><h3>一、每日加分（手动勾选）</h3>${tbl(['项目', '分值'], TASKS.map((t) => [esc(t.label), '+' + t.points]))}</div>
+  <div class="card"><h3>一、每日加分（手动勾选）</h3>${tbl(['项目', '分值'], TASKS.map((t) => [esc(t.label), esc(taskPointsText(t))]))}
+    <p class="muted">「当日背单词」按记录所属日期计分：2026-12-03 及以前 +2，2026-12-04 起 +3。保存后对全部数据重新计算时，此前日期仍按 +2。</p>
+    <p class="muted">「发布一条视频」：任意平台均可，每日最多计一次 +5；无连续奖励，不设里程碑。</p></div>
   <div class="card"><h3>二、每日加分（自动结算）</h3>${tbl(['项目', '分值'], [
     ['健身打卡 · 训练质量高质量', '+5'], ['健身打卡 · 训练质量部分完成', '+2'],
     ['精神状态为良好或优秀', '+2'], ['心理状态为良好或优秀', '+2'], ['按时打卡（23:30 前首次创建当日记录）', '+1'], ['睡眠时长 ≥ 7 小时', '+2']])}

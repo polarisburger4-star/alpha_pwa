@@ -1,6 +1,6 @@
 // 计分引擎：对全部数据做纯函数、确定性的重算，输出逐日账本
 import { ymd, cutoffOf, dateRange } from './dateutil.js';
-import { TASKS, AUTO_BONUS, DEDUCTIONS, MANUAL_DEDUCTIONS, CUTOFF } from './rules.js';
+import { TASKS, AUTO_BONUS, DEDUCTIONS, MANUAL_DEDUCTIONS, CUTOFF, taskPointsOn } from './rules.js';
 import { newStreakState, stepStreak, isEarlyBirdDay } from './streaks.js';
 
 const LOW_MENTAL = new Set(['差', '一般']);
@@ -66,7 +66,7 @@ export function computeLedger({ records = [], reports = [], now = new Date() }) 
       for (const task of TASKS) {
         if (!t[task.key]) continue;
         if (task.key === 'noMasturbation' && reps.length) continue; // 有破戒申报则无效
-        add(task.key, task.label, task.points, 'bonus');
+        add(task.key, task.label, taskPointsOn(task, date), 'bonus'); // 按记录所属日期取分值
         completed.push(task.label);
       }
       if (rec.fitness && rec.trainingQuality === 'high') { add('trainingHigh', AUTO_BONUS.trainingHigh.label, 5, 'bonus'); completed.push('健身（高质量）'); }

@@ -17,7 +17,7 @@ export const TASKS = [
   { key: 'chores', label: '完成一项30分钟以上家务', points: 3 },
   { key: 'study', label: '专注学习至少1小时', points: 6 },
   { key: 'reading', label: '专注阅读半小时', points: 3 },
-  { key: 'vocab', label: '当日背单词', points: 2 },
+  { key: 'vocab', label: '当日背单词', points: 2, pointsByDate: [{ from: '2026-12-04', points: 3 }] }, // v1.3.0：2026-12-04 起 +3；此前（含 2026-12-03）仍 +2
   { key: 'approach', label: '搭讪异性并成功索要联系方式', points: 8 },
   { key: 'podcast', label: '收听15分钟podcast', points: 2 },
   { key: 'horseStance', label: '蹲马步5分钟', points: 1 },
@@ -25,6 +25,7 @@ export const TASKS = [
   { key: 'coldShower', label: '洗冷水澡', points: 2 },
   { key: 'kindness', label: '帮助他人或传递善意', points: 3 },
   { key: 'speaking', label: '英语口语练习30分钟', points: 2 },
+  { key: 'publishVideo', label: '发布一条视频', points: 5 }, // 任意平台；每日最多一次；无连续奖励、无里程碑
 ];
 
 // 自动结算的加分项
@@ -66,3 +67,23 @@ export const QUICK_PICKS = {
   medium: ['短视频', '图片', '视频网站', '小说', '想象', '其他'],
   trigger: ['无聊', '压力', '失眠', '孤独', '刷手机', '其他'],
 };
+
+// 任务分值按「记录所属日历日」取值（v1.3.0）：pointsByDate 中 from <= date 的最后一段生效，否则用 points。
+// 日期为 YYYY-MM-DD 字符串，字典序即时间序；账本整本重算时，历史日期仍按当时分值。
+export function taskPointsOn(task, date) {
+  let pts = task.points;
+  for (const seg of task.pointsByDate || []) if (date && date >= seg.from) pts = seg.points;
+  return pts;
+}
+
+// 规则页分值说明：无日期分段时为 "+N"；有分段时如 "+2（2026-12-03 及以前）/ +3（2026-12-04 起）"
+export function taskPointsText(task) {
+  const segs = task.pointsByDate || [];
+  if (!segs.length) return '+' + task.points;
+  const prevDay = (d) => { const [y, m, dd] = d.split('-').map(Number); const t = new Date(y, m - 1, dd - 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+  const out = [`+${task.points}（${prevDay(segs[0].from)} 及以前）`];
+  segs.forEach((seg, i) => {
+    out.push(i === segs.length - 1 ? `+${seg.points}（${seg.from} 起）` : `+${seg.points}（${seg.from} 至 ${prevDay(segs[i + 1].from)}）`);
+  });
+  return out.join(' / ');
+}

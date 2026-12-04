@@ -3,7 +3,7 @@ import { $, $$, esc, toast, signed, cls } from './dom.js';
 import { showModal } from './modal.js';
 import { put } from '../db.js';
 import { ymd, fmtDateTime, cutoffOf, weekdayCn, calcSleepHours } from '../dateutil.js';
-import { LEVELS, STRESS_LEVELS, TASKS, MANUAL_DEDUCTIONS, CUTOFF } from '../rules.js';
+import { LEVELS, STRESS_LEVELS, TASKS, MANUAL_DEDUCTIONS, CUTOFF, taskPointsOn } from '../rules.js';
 import { computeLedger, isOnTime } from '../scoring.js';
 import { isEarlyBirdDay } from '../streaks.js';
 
@@ -75,7 +75,7 @@ export function render(el, ctx) {
         ${TASKS.map((t) => {
           const dis = t.key === 'noMasturbation' && hasRelapse;
           const on = !dis && !!r.tasks[t.key];
-          return `<label class="check ${dis ? 'disabled' : ''} ${on ? 'on' : ''}"><input type="checkbox" name="task_${t.key}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${esc(t.label)}</span><span class="pts">+${t.points}</span></label>`;
+          return `<label class="check ${dis ? 'disabled' : ''} ${on ? 'on' : ''}"><input type="checkbox" name="task_${t.key}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${esc(t.label)}</span><span class="pts">+${taskPointsOn(t, date)}</span></label>`;
         }).join('')}
       </div>
       <h3 style="margin-top:14px">自动结算</h3>

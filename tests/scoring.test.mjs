@@ -8,6 +8,8 @@ import { addDays, ymd, calcSleepHours } from '../js/dateutil.js';
 import { snapshotAsOf } from '../js/snapshot.js';
 import { weeklySnapshotsTxt, currentSnapshotTxt, buildTxt, formatDayTxt } from '../js/export.js';
 import { computeLedger as legacyComputeLedger } from './legacy-v1.1.0/scoring.js';
+import { computeLedger as v120ComputeLedger } from './legacy-v1.2.0/scoring.js';
+import { TASKS, STREAKS, taskPointsOn, taskPointsText } from '../js/rules.js';
 
 let pass = 0, fail = 0;
 function test(name, fn) {
@@ -471,6 +473,128 @@ test('向后兼容：v1.1.0 JSON 备份可导入（替换/合并），分数不�
   const d = records[3].date; const newer = { ...records[3], tasks: { ...(records[3].tasks || {}), coldShower: true }, deductions: { eyeAvoid: true }, updated_at: at(addDays(d, 30), 9) };
   const m2 = mergeData({ records: [newer], reports: [], unlocked: [] }, backup);
   assert.equal(m2.records.find((r) => r.date === d).deductions.eyeAvoid, true);
+});
+
+
+// ===================== v1.3.0：发布一条视频 +5；背单词 2026-12-04 起 +3（此前仍 +2） =====================
+const vocabItem = (L, d) => day(L, d).items.find((i) => i.key === 'vocab');
+
+test('v1.3.0 背单词按日期取分值：2026-12-03 及以前 +2，2026-12-04 起 +3', () => {
+  const vocab = TASKS.find((t) => t.key === 'vocab');
+  assert.equal(vocab.points, 2);
+  for (const d of ['2026-01-01', '2026-10-26', '2026-11-29', '2026-12-01', '2026-12-03']) assert.equal(taskPointsOn(vocab, d), 2, d);
+  for (const d of ['2026-12-04', '2026-12-05', '2026-12-31', '2027-03-01']) assert.equal(taskPointsOn(vocab, d), 3, d);
+  assert.equal(taskPointsText(vocab), '+2（2026-12-03 及以前） / +3（2026-12-04 起）');
+  assert.equal(taskPointsText(TASKS.find((t) => t.key === 'study')), '+6');
+  for (const [d, pts] of [['2026-12-02', 2], ['2026-12-03', 2], ['2026-12-04', 3], ['2026-12-05', 3]]) {
+    const L = computeLedger({ records: [rec(d, { tasks: { vocab: true } })], reports: [], now: NOW(d) });
+    assert.equal(vocabItem(L, d).points, pts, d);
+    assert.equal(L.total, 1 + pts, d); // 按时 +1
+  }
+});
+
+test('v1.3.0 背单词：跨 12-04 的整本重算，历史日 +2、新日 +3；超时补录仍不计', () => {
+  const recs = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((d) => rec(d, { tasks: { vocab: true } }));
+  const L = computeLedger({ records: recs, reports: [], now: NOW('2026-12-05') });
+  assert.deepEqual(L.days.map((d) => vocabItem(L, d.date).points), [2, 2, 2, 3, 3]);
+  // 与 v1.2.0 引擎对比：12-03 及以前累计完全一致；12-04 起每天多 1
+  const old = v120ComputeLedger({ records: recs, reports: [], now: NOW('2026-12-05') });
+  assert.equal(day(L, '2026-12-03').total, day(old, '2026-12-03').total);
+  assert.equal(day(L, '2026-12-04').total - day(old, '2026-12-04').total, 1);
+  assert.equal(L.total - old.total, 2);
+  // 连续奖励不变（7/30 节点）
+  assert.deepEqual(L.rewards, old.rewards);
+  const late = rec('2026-12-06', { tasks: { vocab: true } }, 23, 45);
+  const L2 = computeLedger({ records: [late], reports: [], now: NOW('2026-12-07', 10) });
+  assert.equal(day(L2, '2026-12-06').net, -2);
+});
+
+test('v1.3.0 发布一条视频 +5：每日最多一次，无连续奖励、无里程碑', () => {
+  const pv = TASKS.find((t) => t.key === 'publishVideo');
+  assert.equal(pv.label, '发布一条视频'); assert.equal(pv.points, 5);
+  assert.equal(STREAKS.publishVideo, undefined);
+  for (const d of ['2026-11-20', '2026-12-04', '2026-12-10']) {
+    const L = computeLedger({ records: [rec(d, { tasks: { publishVideo: true } })], reports: [], now: NOW(d) });
+    const items = day(L, d).items.filter((i) => i.key === 'publishVideo');
+    assert.equal(items.length, 1); assert.equal(items[0].points, 5); assert.equal(items[0].label, '发布一条视频');
+    assert.equal(L.total, 1 + 5);
+    assert.deepEqual(day(L, d).completed, ['发布一条视频']);
+  }
+  // 连续 40 天发布视频：只有每日 +5 + 按时 +1，无连续奖励
+  const recs = []; for (let i = 0; i < 40; i++) recs.push(rec(addDays('2026-12-04', i), { tasks: { publishVideo: true } }));
+  const L = computeLedger({ records: recs, reports: [], now: NOW(addDays('2026-12-04', 39)) });
+  assert.equal(L.rewards.length, 0);
+  assert.ok(L.days.every((d) => d.items.filter((i) => i.key === 'publishVideo').length === 1));
+  // 超时补录不计
+  const late = rec('2026-12-04', { tasks: { publishVideo: true } }, 23, 30);
+  const L3 = computeLedger({ records: [late], reports: [], now: NOW('2026-12-05', 10) });
+  assert.equal(day(L3, '2026-12-04').net, -2);
+  // TXT 导出含该项目及分值
+  const txt = formatDayTxt(day(computeLedger({ records: [rec('2026-12-04', { tasks: { publishVideo: true, vocab: true } })], reports: [], now: NOW('2026-12-04') }), '2026-12-04'));
+  assert.match(txt, /\+5　发布一条视频/); assert.match(txt, /\+3　当日背单词/); assert.match(txt, /完成项目：当日背单词、发布一条视频/);
+});
+
+// 向后兼容 v1.2.0：包含 v1.2.0 新任务/减分项的数据，覆盖 2026-12-04 前后
+function v120Sample(seed = 7, start = '2026-10-20', nDays = 60, vocabBoost = false) {
+  const rnd = mulberry32(seed);
+  const KEYS = ['microHabit', 'noMasturbation', 'chores', 'study', 'reading', 'vocab', 'approach', 'podcast', 'horseStance', 'meditation', 'coldShower', 'kindness', 'speaking'];
+  const LV = ['差', '一般', '良好', '优秀']; const SV = ['轻', '中', '高', 'EM'];
+  const records = []; const reports = [];
+  for (let i = 0; i < nDays; i++) {
+    const d = addDays(start, i); const x = rnd();
+    if (x < 0.05) continue;
+    const tasks = {}; for (const k of KEYS) if (rnd() < (vocabBoost && k === 'vocab' ? 0.95 : 0.45)) tasks[k] = true;
+    const r = rec(d, { mental: LV[Math.floor(rnd() * 4)], psych: LV[Math.floor(rnd() * 4)], stress: SV[Math.floor(rnd() * 4)],
+      sleepHours: rnd() < 0.2 ? '' : Math.round((3 + rnd() * 6) * 10) / 10,
+      bedTime: rnd() < 0.6 ? '22:50' : '00:30', wakeTime: '07:00', fitness: rnd() < 0.5, trainingQuality: rnd() < 0.5 ? 'high' : 'partial', tasks,
+      deductions: { eyeAvoid: rnd() < 0.1, fidget: rnd() < 0.1 } }, x < 0.1 ? 23 : 21, x < 0.1 ? 45 : 0);
+    records.push(r);
+    if (rnd() < 0.08) reports.push({ id: 'r' + i, date: d, created_at: at(d, 3) });
+  }
+  return { records, reports, now: NOW(addDays(start, nDays - 1), 20) };
+}
+function compareV120(s) {
+  const a = v120ComputeLedger(s); const b = computeLedger(s);
+  const before = a.days.filter((d) => d.date <= '2026-12-03');
+  const after = a.days.filter((d) => d.date >= '2026-12-04');
+  for (const x of before) {
+    const y = day(b, x.date);
+    assert.equal(y.net, x.net, 'net ' + x.date); assert.equal(y.total, x.total, 'total ' + x.date);
+    assert.deepEqual(y.items, x.items, 'items ' + x.date);
+    assert.deepEqual(y.completed, x.completed); assert.deepEqual(y.deducted, x.deducted);
+    assert.deepEqual(y.streakSnapshot, x.streakSnapshot);
+  }
+  let extra = 0;
+  for (const x of after) {
+    const y = day(b, x.date);
+    const v = x.items.find((i) => i.key === 'vocab');
+    const bump = v ? 1 : 0; extra += bump;
+    assert.equal(y.net, x.net + bump, 'net ' + x.date);
+    assert.equal(y.total, x.total + extra, 'total ' + x.date);
+    const strip = (items) => items.map((i) => (i.key === 'vocab' ? { ...i, points: 0 } : i));
+    assert.deepEqual(strip(y.items), strip(x.items), 'items ' + x.date);
+    assert.deepEqual(y.streakSnapshot, x.streakSnapshot);
+  }
+  assert.deepEqual(b.rewards, a.rewards);
+  const msA = reachedMilestones(a).filter((m) => m.date <= '2026-12-03');
+  const msB = reachedMilestones(b).filter((m) => m.date <= '2026-12-03');
+  assert.deepEqual(msB, msA);
+  return { a, b, after, extra };
+}
+
+test('向后兼容 v1.2.0：2026-12-03 及以前逐日完全一致；12-04 起仅背单词 +1/天；历史里程碑日期不变', () => {
+  for (const seed of [1, 7, 42, 2026, 31337]) {
+    const { after } = compareV120(v120Sample(seed));
+    assert.ok(after.length >= 10);
+  }
+  const r = compareV120(v120Sample(3, '2026-10-20', 60, true));
+  assert.ok(r.extra > 0);
+  // 样本全部早于 12-04：总分与里程碑完全一致
+  const early = v120Sample(9, '2026-09-01', 40);
+  const a = v120ComputeLedger(early); const b = computeLedger(early);
+  assert.equal(a.days[a.days.length - 1].date < '2026-12-04', true);
+  assert.equal(b.total, a.total); assert.equal(b.maxTotal, a.maxTotal);
+  assert.deepEqual(reachedMilestones(b), reachedMilestones(a));
 });
 
 test('ymd 本地日期格式', () => { assert.match(ymd(new Date()), /^\d{4}-\d{2}-\d{2}$/); });
