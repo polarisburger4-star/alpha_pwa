@@ -484,7 +484,7 @@ test('v1.3.0 背单词按日期取分值：2026-12-03 及以前 +2，2026-12-04 
   assert.equal(vocab.points, 2);
   for (const d of ['2026-01-01', '2026-10-26', '2026-11-29', '2026-12-01', '2026-12-03']) assert.equal(taskPointsOn(vocab, d), 2, d);
   for (const d of ['2026-12-04', '2026-12-05', '2026-12-31', '2027-03-01']) assert.equal(taskPointsOn(vocab, d), 3, d);
-  assert.equal(taskPointsText(vocab), '+2（2026-12-03 及以前） / +3（2026-12-04 起）');
+  assert.equal(taskPointsText(vocab), '+3（2026-12-04 起）');
   assert.equal(taskPointsText(TASKS.find((t) => t.key === 'study')), '+6');
   for (const [d, pts] of [['2026-12-02', 2], ['2026-12-03', 2], ['2026-12-04', 3], ['2026-12-05', 3]]) {
     const L = computeLedger({ records: [rec(d, { tasks: { vocab: true } })], reports: [], now: NOW(d) });

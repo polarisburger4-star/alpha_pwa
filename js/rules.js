@@ -76,14 +76,10 @@ export function taskPointsOn(task, date) {
   return pts;
 }
 
-// 规则页分值说明：无日期分段时为 "+N"；有分段时如 "+2（2026-12-03 及以前）/ +3（2026-12-04 起）"
+// 规则页分值说明：无日期分段时为 "+N"；有分段时只展示当前生效段，如 "+3（2026-12-04 起）"（历史段不在规则表列出）
 export function taskPointsText(task) {
   const segs = task.pointsByDate || [];
   if (!segs.length) return '+' + task.points;
-  const prevDay = (d) => { const [y, m, dd] = d.split('-').map(Number); const t = new Date(y, m - 1, dd - 1); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
-  const out = [`+${task.points}（${prevDay(segs[0].from)} 及以前）`];
-  segs.forEach((seg, i) => {
-    out.push(i === segs.length - 1 ? `+${seg.points}（${seg.from} 起）` : `+${seg.points}（${seg.from} 至 ${prevDay(segs[i + 1].from)}）`);
-  });
-  return out.join(' / ');
+  const last = segs[segs.length - 1];
+  return `+${last.points}（${last.from} 起）`;
 }
