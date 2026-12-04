@@ -76,10 +76,9 @@ export function taskPointsOn(task, date) {
   return pts;
 }
 
-// 规则页分值说明：无日期分段时为 "+N"；有分段时只展示当前生效段，如 "+3（2026-12-04 起）"（历史段不在规则表列出）
+// 规则页分值说明：与其他每日项目相同的短格式 "+N"。有日期分段时展示当前生效分值（历史分段不写入表格）。
 export function taskPointsText(task) {
   const segs = task.pointsByDate || [];
   if (!segs.length) return '+' + task.points;
-  const last = segs[segs.length - 1];
-  return `+${last.points}（${last.from} 起）`;
+  return '+' + segs[segs.length - 1].points;
 }
